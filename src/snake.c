@@ -51,7 +51,7 @@ int main(void) {
     SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not create renderer: %s\n",
                  SDL_GetError());
     SDL_DestroyWindow(window);
-    return 1;
+    goto cleanup;
   }
 
   Cell snake_head;
