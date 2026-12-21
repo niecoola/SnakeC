@@ -1,5 +1,5 @@
 # SnakeC
-Nostalgic Snake Game in C
+Nostalgic Snake Game in C with SDL3
 ## Development Notes
 
 - ASan/LSan currently reports a small fixed-size leak report in a minimal SDL3 renderer repro: 6509 bytes in 135 allocations.
