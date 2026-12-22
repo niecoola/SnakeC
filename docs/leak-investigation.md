@@ -121,9 +121,40 @@ LSAN_OPTIONS=suppressions=lsan.supp ./snake
 Validate the filter: temporarily add an intentional `malloc(1234)` without `free()` and
 confirm LSan still reports it. Remove the test afterwards.
 
-## Open items
 
-- The exact allocating function inside EGL/GLES is not symbolized. The module is unloaded
-  before LSan's exit scan; naming it requires checking for leaks while the library is still
-  loaded, and/or debug symbols for libglvnd/Mesa.
-- Whether an upstream fix exists for these package versions has not been verified.
+## Vendor isolation (decisive)
+
+Runs executed separately, same binary, same ASan flags.
+
+| Vendor | GL load | Leak check while loaded | Exit-time report | Exit code |
+|---|---|---|---|---|
+| Mesa only (`50_mesa.json`) | Success | 0 | None | 0 |
+| NVIDIA only (`10_nvidia.json`) | Failed: "Could not get EGL display" | not reached | 6509 B / 135 | 1 |
+
+The NVIDIA run executed *less* work (it aborted before acquiring an EGL display) yet still
+produced the full 135-allocation signature. The Mesa run completed the full load/unload cycle
+and produced no report. This rules out "Mesa looked clean because it did less work".
+
+## Final conclusion
+
+The allocations originate in the NVIDIA proprietary EGL vendor stack
+(`libEGL_nvidia.so.0` / `libnvidia-eglcore.so.620.85.02`, driver 620.85.02), during one-time
+library initialization (`__pthread_once`), reached through libglvnd from SDL's Wayland EGL path.
+
+Ruled out by experiment: application code, SDL itself, libglvnd dispatch, Mesa EGL vendor,
+and per-frame/rendering behaviour.
+
+Wayland-specific: the NVIDIA Wayland EGL external platform path is not used under X11,
+which matches X11 being clean.
+
+## Open items (not blockers)
+- Whether the NVIDIA blocks are still reachable while the library is mapped (unload artifact)
+  versus genuinely lost was not determined; the NVIDIA run aborted before that check.
+- No fix available via current Fedora packages. The NVIDIA EGL vendor is closed source;
+  any fix must come from NVIDIA.
+
+## Engineering decision (final)
+- No application code change.
+- Keep ASan enabled; use the validated `leak:SDL_EGL_LoadLibraryInternal` suppression
+  (`make audit`) so application leaks remain visible.
+- Investigation closed.
