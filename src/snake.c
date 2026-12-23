@@ -9,11 +9,14 @@
 #define COLUMNS (WIDTH / CELL_SIZE)
 
 #define FRAME_DELAY_MS 16
+#define TICK_MS 150
 
 typedef struct {
   int x;
   int y;
 } Cell;
+
+typedef enum { DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT } Direction;
 
 int main(void) {
   int exit_code = 1;
@@ -28,7 +31,6 @@ int main(void) {
     goto cleanup;
   }
 
-  // Create window
   window = SDL_CreateWindow("Snake", WIDTH, HEIGHT, 0);
 
   // Error Handling for Window
@@ -38,25 +40,24 @@ int main(void) {
     goto cleanup;
   }
 
-  // Force to in centered window
+  // Best-effort centering; some window managers ignore this
   SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 
-  // Force appeared in foreground
+  // Optional: request focus. not required for correctness
   SDL_RaiseWindow(window);
 
   renderer = SDL_CreateRenderer(window, NULL);
 
-  // Error handling for Render!
+  // Render creation failed; cleanup handles all acquired resources.
   if (renderer == NULL) {
     SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not create renderer: %s\n",
                  SDL_GetError());
-    SDL_DestroyWindow(window);
     goto cleanup;
   }
 
-  Cell snake_head;
-  snake_head.x = COLUMNS / 2;
-  snake_head.y = ROWS / 2;
+  Cell snake_head = {COLUMNS / 2, ROWS / 2};
+  Direction dir = DIR_RIGHT;
+  Uint64 last_tick = SDL_GetTicks();
 
   // Game loop: input -> update -> render
   while (!done) {
@@ -67,10 +68,32 @@ int main(void) {
         done = true;
       }
     }
+
+    Uint64 now = SDL_GetTicks();
+    if (now - last_tick >= TICK_MS) {
+      last_tick += TICK_MS;
+
+      // Advance the head by one cell in the current direction
+      switch (dir) {
+        // TODO: handle grid edges (M6 will turn this into game over).
+        case DIR_RIGHT:
+          snake_head.x += 1;
+          break;
+        case DIR_LEFT:
+          snake_head.x -= 1;
+          break;
+        case DIR_UP:
+          snake_head.y -= 1;
+          break;
+        case DIR_DOWN:
+          snake_head.y += 1;
+          break;
+      }
+    }
+
     // Set color background (Example dark blue / RGB 30, 30, 50)
     SDL_SetRenderDrawColor(renderer, 30, 30, 50, 255);
 
-    // Clear screen with color
     SDL_RenderClear(renderer);
 
     SDL_SetRenderDrawColor(renderer, 0, 255, 0, 255);
@@ -83,7 +106,7 @@ int main(void) {
 
     SDL_RenderFillRect(renderer, &head_rect);
 
-    // Print image to screen
+    // Present the backbuffer to the screen
     SDL_RenderPresent(renderer);
 
     SDL_Delay(FRAME_DELAY_MS);
@@ -91,7 +114,7 @@ int main(void) {
 
   exit_code = 0;
 
-  // Close, cleanup and destroy the window
+  // Single exit path : release in reverse order of acquisition.
 cleanup:
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
