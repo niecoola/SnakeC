@@ -48,7 +48,7 @@ int main(void) {
 
   renderer = SDL_CreateRenderer(window, NULL);
 
-  // Render creation failed; cleanup handles all acquired resources.
+  // Renderer creation failed; cleanup handles all acquired resources.
   if (renderer == NULL) {
     SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not create renderer: %s\n",
                  SDL_GetError());
@@ -66,6 +66,28 @@ int main(void) {
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_EVENT_QUIT) {
         done = true;
+      } else if (event.type == SDL_EVENT_KEY_DOWN) {
+        // Record intent only; the tick applies it.
+        switch (event.key.key) {
+          case SDLK_RIGHT:
+            dir = DIR_RIGHT;
+          case SDLK_D:
+            break;
+          case SDLK_LEFT:
+          case SDLK_A:
+            dir = DIR_LEFT;
+            break;
+          case SDLK_UP:
+            dir = DIR_UP;
+          case SDLK_W:
+            break;
+          case SDLK_DOWN:
+          case SDLK_S:
+            break;
+          case SDLK_ESCAPE:
+            done = true;
+            break;
+        }
       }
     }
 
@@ -75,7 +97,6 @@ int main(void) {
 
       // Advance the head by one cell in the current direction
       switch (dir) {
-        // TODO: handle grid edges (M6 will turn this into game over).
         case DIR_RIGHT:
           snake_head.x += 1;
           break;
@@ -89,6 +110,8 @@ int main(void) {
           snake_head.y += 1;
           break;
       }
+
+      // TODO: handle grid edges (M6 will turn this into game over).
     }
 
     // Set color background (Example dark blue / RGB 30, 30, 50)
@@ -114,7 +137,7 @@ int main(void) {
 
   exit_code = 0;
 
-  // Single exit path : release in reverse order of acquisition.
+  // Single exit path: release in reverse order of acquisition.
 cleanup:
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
