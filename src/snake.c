@@ -18,12 +18,48 @@ typedef struct {
 
 typedef enum { DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT } Direction;
 
+typedef struct {
+  Cell head;
+  Direction dir;
+  Direction pending;
+  bool has_pending;
+  bool game_over;
+  Uint64 last_tick;
+
+} GameState;
+
+static bool handle_events(GameState* s);
+static void update_game(GameState* s);
+static void render_game(SDL_Renderer* r, const GameState* s);
+
+static bool is_opposite(Direction a, Direction b) {
+  switch (a) {
+    case DIR_UP:
+      return b == DIR_DOWN;
+    case DIR_DOWN:
+      return b == DIR_UP;
+    case DIR_LEFT:
+      return b == DIR_RIGHT;
+    case DIR_RIGHT:
+      return b == DIR_LEFT;
+  }
+  return false;
+}
+
 int main(void) {
   int exit_code = 1;
 
   SDL_Window* window = NULL;
   SDL_Renderer* renderer = NULL;
   bool done = false;
+
+  GameState state = {
+      .head = {COLUMNS / 2, ROWS / 2},
+      .dir = DIR_RIGHT,
+      .pending = DIR_RIGHT,
+      .has_pending = false,
+      .game_over = false,
+  };
 
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     SDL_LogError(SDL_LOG_CATEGORY_ERROR, "System failed to initialize: %s\n",
@@ -33,7 +69,6 @@ int main(void) {
 
   window = SDL_CreateWindow("Snake", WIDTH, HEIGHT, 0);
 
-  // Error Handling for Window
   if (window == NULL) {
     SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not create window: %s\n",
                  SDL_GetError());
@@ -43,7 +78,6 @@ int main(void) {
   // Best-effort centering; some window managers ignore this
   SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 
-  // Optional: request focus. not required for correctness
   SDL_RaiseWindow(window);
 
   renderer = SDL_CreateRenderer(window, NULL);
@@ -54,10 +88,6 @@ int main(void) {
                  SDL_GetError());
     goto cleanup;
   }
-
-  Cell snake_head = {COLUMNS / 2, ROWS / 2};
-  Direction dir = DIR_RIGHT;
-  Uint64 last_tick = SDL_GetTicks();
 
   // Game loop: input -> update -> render
   while (!done) {
@@ -71,19 +101,23 @@ int main(void) {
         switch (event.key.key) {
           case SDLK_RIGHT:
           case SDLK_D:
-            dir = DIR_RIGHT;
+            state.pending = DIR_RIGHT;
+            state.has_pending = true;
             break;
           case SDLK_LEFT:
           case SDLK_A:
-            dir = DIR_LEFT;
+            state.pending = DIR_LEFT;
+            state.has_pending = true;
             break;
           case SDLK_UP:
           case SDLK_W:
-            dir = DIR_UP;
+            state.pending = DIR_UP;
+            state.has_pending = true;
             break;
           case SDLK_DOWN:
           case SDLK_S:
-            dir = DIR_DOWN;
+            state.pending = DIR_DOWN;
+            state.has_pending = true;
             break;
           case SDLK_ESCAPE:
             done = true;
@@ -93,26 +127,41 @@ int main(void) {
     }
 
     Uint64 now = SDL_GetTicks();
-    if (now - last_tick >= TICK_MS) {
-      last_tick += TICK_MS;
+    if (!state.game_over && now - state.last_tick >= TICK_MS) {
+      state.last_tick += TICK_MS;
 
-      // Advance the head by one cell in the current direction
-      switch (dir) {
-        case DIR_RIGHT:
-          snake_head.x += 1;
-          break;
-        case DIR_LEFT:
-          snake_head.x -= 1;
-          break;
-        case DIR_UP:
-          snake_head.y -= 1;
-          break;
-        case DIR_DOWN:
-          snake_head.y += 1;
-          break;
+      if (state.has_pending) {
+        if (!is_opposite(state.dir, state.pending)) {
+          state.dir = state.pending;
+        }
+        state.has_pending = false;
       }
 
-      // TODO: handle grid edges (M6 will turn this into game over).
+      int nx = state.head.x;
+      int ny = state.head.y;
+
+      // Advance the head by one cell in the current state.direction
+      switch (state.dir) {
+        case DIR_RIGHT:
+          nx += 1;
+          break;
+        case DIR_LEFT:
+          nx -= 1;
+          break;
+        case DIR_UP:
+          ny -= 1;
+          break;
+        case DIR_DOWN:
+          ny += 1;
+          break;
+      }
+      // Validate
+      if (nx < 0 || nx >= COLUMNS || ny < 0 || ny >= ROWS) {
+        state.game_over = true;
+      } else {
+        state.head.x = nx;
+        state.head.y = ny;
+      }
     }
 
     // Set color background (Example dark blue / RGB 30, 30, 50)
@@ -125,8 +174,8 @@ int main(void) {
     SDL_FRect head_rect;
     head_rect.w = CELL_SIZE;
     head_rect.h = CELL_SIZE;
-    head_rect.x = snake_head.x * CELL_SIZE;
-    head_rect.y = snake_head.y * CELL_SIZE;
+    head_rect.x = state.head.x * CELL_SIZE;
+    head_rect.y = state.head.y * CELL_SIZE;
 
     SDL_RenderFillRect(renderer, &head_rect);
 
@@ -135,10 +184,9 @@ int main(void) {
 
     SDL_Delay(FRAME_DELAY_MS);
   }
-
   exit_code = 0;
 
-  // Single exit path: release in reverse order of acquisition.
+// Single exit path: release in reverse order of acquisition.
 cleanup:
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
