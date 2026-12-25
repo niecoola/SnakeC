@@ -70,19 +70,20 @@ int main(void) {
         // Record intent only; the tick applies it.
         switch (event.key.key) {
           case SDLK_RIGHT:
-            dir = DIR_RIGHT;
           case SDLK_D:
+            dir = DIR_RIGHT;
             break;
           case SDLK_LEFT:
           case SDLK_A:
             dir = DIR_LEFT;
             break;
           case SDLK_UP:
-            dir = DIR_UP;
           case SDLK_W:
+            dir = DIR_UP;
             break;
           case SDLK_DOWN:
           case SDLK_S:
+            dir = DIR_DOWN;
             break;
           case SDLK_ESCAPE:
             done = true;
